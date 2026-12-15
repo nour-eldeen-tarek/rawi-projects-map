@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<!--
+  نسخة تجريبية (DEMO) — خريطة مشاريع توضيحية.
+  أسماء المشاريع والأسعار والصور هنا نموذج للعرض فقط، مش مشاريع حقيقية لأي شركة.
+  بيانات المشاريع كلها في المصفوفة PROJECTS تحت (أول سكريبت في الصفحة).
+-->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>خريطة المشاريع — نموذج تجريبي</title>
+<meta name="description" content="نموذج خريطة تفاعلية (Leaflet) لعرض مشاريع عقارية: نقطة لكل مشروع، وبالضغط عليها تظهر الاسم والسعر والصورة.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="vendor/MarkerCluster.css">
+<style>
+:root{
+  --ink:#0f2333;
+  --muted:#5b7286;
+  --brand:#0b5d8a;
+  --line:#dfe7ee;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif;
+  color:var(--ink);
+  background:#f4f7fa;
+  display:flex;
+  flex-direction:column;
+  height:100dvh;
+  overflow:hidden;
+}
+
+/* ---------- الهيدر ---------- */
+.app-header{
+  display:flex;align-items:center;gap:12px;justify-content:space-between;
+  padding:12px 18px 10px;background:#0b2a40;color:#fff;
+}
+.app-header h1{margin:0;font-size:19px;font-weight:700;line-height:1.3}
+.app-header p{margin:2px 0 0;font-size:12.5px;color:#b9cfe0}
+.demo-badge{
+  background:rgba(255,255,255,.10);color:#cfe0ee;font-weight:600;font-size:11.5px;
+  padding:4px 10px;border-radius:999px;white-space:nowrap;
+  border:1px solid rgba(255,255,255,.22);letter-spacing:.2px;
+}
+
+/* ---------- الفوتر ---------- */
+.app-footer{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+  padding:7px 18px;background:#fff;border-top:1px solid var(--line);
+  font-size:11.5px;color:#7c8f9f;
+}
+.app-footer code{font-family:inherit;color:#5b7286;background:#f1f5f9;padding:1px 5px;border-radius:5px}
+.app-footer-sep{color:#c3d0da}
+
+/* ---------- شريط الفلتر ---------- */
+.toolbar{
+  display:flex;align-items:center;gap:12px;justify-content:space-between;
+  padding:10px 18px;background:#fff;border-bottom:1px solid var(--line);
+  flex-wrap:wrap;
+}
+.chips{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;
+  border:1px solid var(--line);background:#fff;color:var(--ink);
+  font-family:inherit;font-size:13px;font-weight:600;
+  padding:7px 12px;border-radius:999px;cursor:pointer;white-space:nowrap;
+  transition:background .15s,border-color .15s,color .15s;
+}
+.chip:hover{border-color:#b9cddd;background:#f6fafd}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip .dot{width:9px;height:9px;border-radius:50%;background:var(--dot,#2563eb)}
+.chip[aria-pressed="true"] .dot{box-shadow:0 0 0 2px rgba(255,255,255,.75)}
+.toolbar-side{display:flex;align-items:center;gap:10px;margin-inline-start:auto}
+.count{font-size:13px;color:var(--muted)}
+.reset{
+  border:1px solid var(--line);background:#fff;color:var(--brand);
+  font-family:inherit;font-weight:600;font-size:13px;
+  padding:7px 12px;border-radius:10px;cursor:pointer;
+}
+.reset:hover{background:#f2f8fc}
+.legend-hint{font-size:12px;color:var(--muted)}
+
+/* ---------- الخريطة ---------- */
+.map-wrap{position:relative;flex:1 1 auto;min-height:0}
+#map{position:absolute;inset:0;background:#e8eef3}
+
+/* ---------- النقط ---------- */
+.pm-marker{
+  display:block;width:22px;height:22px;border-radius:50%;
+  background:var(--dot,#2563eb);border:3px solid #fff;
+  box-shadow:0 2px 6px rgba(15,35,51,.35);
+  transition:transform .15s ease,box-shadow .15s ease;
+  cursor:pointer;
+}
+.pm-marker:hover,.pm-marker.is-active{
+  transform:scale(1.35);
+  box-shadow:0 0 0 6px rgba(37,99,235,.18),0 2px 8px rgba(15,35,51,.4);
+}
+
+/* ---------- البوب أب ---------- */
+.pm-popup .leaflet-popup-content-wrapper{
+  border-radius:var(--radius);padding:0;overflow:hidden;
+  box-shadow:0 12px 30px rgba(15,35,51,.22);
+}
+.pm-popup .leaflet-popup-content{margin:0;direction:rtl;text-align:right;line-height:1.5}
+.pm-popup .leaflet-popup-tip{box-shadow:none}
+.pm-popup .leaflet-popup-close-button{
+  top:6px;left:6px;right:auto;width:26px;height:26px;padding:0;
+  border-radius:50%;background:rgba(255,255,255,.92);color:#0f2333;
+  font-size:17px;line-height:26px;text-align:center;
+  box-shadow:0 1px 4px rgba(15,35,51,.28);
+}
+.pm-popup .leaflet-popup-close-button:hover{background:#fff;color:#0b2a40}
+.pm-card{--pm-color:#2563eb;font-family:inherit}
+.pm-card-img{
+  display:block;width:100%;height:132px;object-fit:cover;
+  background:linear-gradient(135deg,#dfe9f2,#c9d8e5);
+}
+.pm-card-img.pm-img-fail{opacity:0}
+.pm-card-body{padding:10px 12px 12px}
+.pm-card-type{
+  display:inline-block;font-size:11px;font-weight:700;color:#fff;
+  background:var(--pm-color);padding:2px 9px;border-radius:999px;
+}
+.pm-card-name{margin:6px 0 2px;font-size:15px;font-weight:700;line-height:1.35}
+.pm-card-area{margin:0;font-size:12px;color:var(--muted)}
+.pm-card-price{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+.pm-card-price strong{font-size:15.5px;color:var(--brand);font-weight:700;margin-inline-start:2px}
+.pm-card-desc{margin:6px 0 0;font-size:12.5px;line-height:1.6;color:#33475b}
+
+/* ---------- الكلاستر ---------- */
+.pm-cluster-icon{background:transparent;border:none}
+.pm-cluster{
+  display:flex;align-items:center;justify-content:center;
+  border-radius:50%;border:2px solid #fff;background:rgba(11,42,64,.93);
+  color:#fff;font-weight:700;box-shadow:0 2px 10px rgba(15,35,51,.35);
+  font-family:"Cairo",Tahoma,Arial,sans-serif;
+}
+.pm-cluster--sm{width:34px;height:34px;font-size:13px}
+.pm-cluster--md{width:42px;height:42px;font-size:14px}
+.pm-cluster--lg{width:50px;height:50px;font-size:15px}
+.pm-cluster:hover{background:#0b5d8a}
+
+/* ---------- أدوات Leaflet ---------- */
+.leaflet-container{font-family:inherit}
+.leaflet-control-attribution{font-size:10.5px;direction:ltr}
+.leaflet-control-scale-line{direction:ltr;font-size:10px}
+
+@media (max-width:640px){
+  .app-header{padding:10px 12px}
+  .app-header h1{font-size:16px}
+  .app-header p{font-size:11px}
+  .demo-badge{font-size:10.5px;padding:3px 8px}
+  .app-footer{font-size:10.5px;padding:6px 12px}
+  .toolbar{padding:8px 12px;gap:8px}
+  .chips{flex-wrap:wrap;overflow:visible;gap:6px}
+  .chip{font-size:12.5px;padding:6px 10px}
+  .legend-hint{display:none}
+  .pm-card-img{height:112px}
+}
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div>
+    <h1>خريطة مشاريع الشركة</h1>
+    <p>اضغط على أي نقطة على الخريطة لعرض تفاصيل المشروع</p>
+  </div>
+  <span class="demo-badge">نموذج تجريبي</span>
+</header>
+
+<div class="toolbar">
+  <div class="chips" id="chips" role="group" aria-label="فلتر نوع المشروع"></div>
+  <div class="toolbar-side">
+    <span class="legend-hint">لون النقطة = نوع المشروع</span>
+    <span class="count" id="count" aria-live="polite"></span>
+    <button type="button" class="reset" id="reset">عرض كل المشاريع</button>
+  </div>
+</div>
+
+<main class="map-wrap">
+  <div id="map" role="application" aria-label="خريطة مشاريع تفاعلية"></div>
+</main>
+
+<footer class="app-footer">
+  <span>بيانات تجريبية (نموذج): أسماء المشاريع والأسعار والصور للعرض فقط — مش مشاريع حقيقية.</span>
+  <span class="app-footer-sep">·</span>
+  <span>البيانات من مصفوفة <code>PROJECTS</code> في أول الصفحة</span>
+</footer>
+
+<script>
+/* =====================================================================
+   بيانات المشاريع — عدّل من هنا وبس
+   ---------------------------------------------------------------------
+   لكل مشروع: id (وحيد)، name، type (سكني / فيلا / تجاري / إداري)،
+   area (المنطقة)، price (رقم بالجنيه)، lat و lng، image (مسار الصورة)،
+   desc (سطر وصف قصير).
+   ضيف مشروع جديد بنسخة من أي عنصر وغيّر القيم — الفلتر والعدد
+   بيتحدّثوا لوحدهم.
+   ===================================================================== */
+const PROJECTS = [
+  {
+    id: "green-park",
+    name: "كمبوند جرين بارك",
+    type: "سكني",
+    area: "التجمع الخامس، القاهرة الجديدة",
+    price: 3200000,
+    lat: 29.9950, lng: 31.4650,
+    image: "photos/residential-compound.jpg",
+    desc: "شقق بمساحات من 95 لـ 160 م² بين حدائق ونادي ومسار مشي."
+  },
+  {
+    id: "sky-towers",
+    name: "أبراج سكاي تاورز",
+    type: "تجاري",
+    area: "القاهرة الجديدة",
+    price: 4100000,
+    lat: 30.0250, lng: 31.5200,
+    image: "photos/tower-glass.jpg",
+    desc: "مكاتب ومحلات على محور رئيسي، بمواقف وواجهات زجاجية."
+  },
+  {
+    id: "palm-villas",
+    name: "فيلات بالم جاردن",
+    type: "فيلا",
+    area: "الحي الأول، 6 أكتوبر",
+    price: 6900000,
+    lat: 29.9710, lng: 30.9540,
+    image: "photos/villa-pool.jpg",
+    desc: "فيلات مستقلة بمسبح خاص وحديقة، تسليم متشطب."
+  },
+  {
+    id: "nile-residence",
+    name: "ريزيدنس النيل",
+    type: "سكني",
+    area: "المعادي، القاهرة",
+    price: 2100000,
+    lat: 29.9602, lng: 31.2569,
+    image: "photos/villa-modern.jpg",
+    desc: "شقق صغيرة بموقع قريب من المترو والخدمات."
+  },
+  {
+    id: "business-park",
+    name: "بيزنس بارك التجمع",
+    type: "إداري",
+    area: "التجمع الخامس، القاهرة الجديدة",
+    price: 3750000,
+    lat: 30.0550, lng: 31.4400,
+    image: "photos/offices-lobby.jpg",
+    desc: "مقرات إدارية بمساحات مرنة وقاعات اجتماعات مشتركة."
+  },
+  {
+    id: "lake-view",
+    name: "لايك فيو ريزيدنس",
+    type: "سكني",
+    area: "الشيخ زايد",
+    price: 2450000,
+    lat: 30.0200, lng: 30.9850,
+    image: "photos/resort-pool.jpg",
+    desc: "وحدات سكنية بفيو على بحيرة صناعية ومساحات خضراء."
+  },
+  {
+    id: "oasis-villas",
+    name: "فيلات الواحة",
+    type: "فيلا",
+    area: "غرب الشيخ زايد",
+    price: 5600000,
+    lat: 30.0450, lng: 30.9500,
+    image: "photos/villa-aerial.jpg",
+    desc: "توين هاوس بمساحات 220 م² ومسبح مشترك."
+  }
+];
+</script>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="vendor/leaflet.markercluster.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
